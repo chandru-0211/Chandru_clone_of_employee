@@ -1,0 +1,37 @@
+public class CloneExample {
+    public static void main(String[] args) {
+        try {
+            Employee e1 = new Employee(19, "Chandru");
+            Employee e2 = (Employee) e1.clone();
+
+            System.out.println("Original Object:");
+            e1.display();
+
+            System.out.println("Cloned Object:");
+            e2.display();
+
+            System.out.println("Are both objects same? " + (e1 == e2));
+        } catch (CloneNotSupportedException e) {
+            e.printStackTrace();
+        }
+    }
+}
+
+class Employee implements Cloneable {
+    int id;
+    String name;
+
+    Employee(int id, String name) {
+        this.id = id;
+        this.name = name;
+    }
+
+    @Override
+    protected Object clone() throws CloneNotSupportedException {
+        return super.clone();
+    }
+
+    void display() {
+        System.out.println("Employee ID: " + id + ", Name: " + name);
+    }
+}
