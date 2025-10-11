@@ -1,0 +1,98 @@
+{% extends 'base.html' %}
+{% block title %}River Pollution{% endblock %}
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="form-section">
+      <div class="d-flex align-items-center mb-2">
+        <input id="riverSearch" class="form-control me-2" placeholder="Search: State, District, Place (e.g., Tamil Nadu, Chennai, Marina Beach)" />
+        <button class="btn btn-success" onclick="riverDoSearch()">Search</button>
+      </div>
+      <div id="riverMap" class="leaflet-container"></div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="form-section">
+      <h5>Municipal Alerts</h5>
+      <div class="small text-muted">High/Medium detections auto-generate alerts.</div>
+      <ul id="alerts" class="mt-2"></ul>
+      <div class="mt-3">
+        <button class="btn btn-outline-success btn-sm" onclick="refreshAlerts()">Refresh Alerts</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+let rmap;
+let siteMarkers = {};
+
+const demoPlaces = {
+  'Tamil Nadu, Chennai, Marina Beach': { lat: 13.05, lng: 80.28, zoom: 14 },
+  'Tamil Nadu, Chennai, Adyar River': { lat: 13.0072, lng: 80.2573, zoom: 14 },
+  'Tamil Nadu, Salem, Mettur Dam': { lat: 11.7990, lng: 77.8000, zoom: 13 },
+  'Tamil Nadu, Chennai, Besant Nagar Beach': { lat: 13.0007, lng: 80.2667, zoom: 14 },
+};
+
+function initRiverMap() {
+  rmap = L.map('riverMap').setView([20.5937, 78.9629], 5); // India
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap' }).addTo(rmap);
+  loadSites();
+}
+
+async function loadSites() {
+  const r = await fetch('/api/river/sites');
+  if (!r.ok) return;
+  const d = await r.json();
+  if (!d.ok) return;
+  d.sites.forEach(addOrUpdateSite);
+}
+
+function addOrUpdateSite(s) {
+  const color = s.status === 'high' ? 'red' : (s.status === 'medium' ? 'orange' : 'green');
+  const icon = L.divIcon({ className: 'custom-div-icon', html: `<div style="background:${color}; width:14px; height:14px; border-radius:50%; border:2px solid #fff;"></div>`, iconSize: [14,14], iconAnchor: [7,7] });
+  const popupHtml = `${s.name} - ${s.status.toUpperCase()} <div class='mt-2'><button class='btn btn-sm btn-outline-success' onclick="simulateCleanup('${s.id}')">Mark Cleaned</button></div>`;
+  if (siteMarkers[s.id]) {
+    siteMarkers[s.id].setLatLng([s.lat, s.lng]).setIcon(icon).bindPopup(popupHtml);
+  } else {
+    siteMarkers[s.id] = L.marker([s.lat, s.lng], { icon }).addTo(rmap).bindPopup(popupHtml);
+  }
+}
+
+function riverDoSearch() {
+  const q = document.getElementById('riverSearch').value.trim();
+  const p = demoPlaces[q];
+  if (p) {
+    rmap.setView([p.lat, p.lng], p.zoom);
+  }
+}
+
+async function simulateCleanup(siteId) {
+  const r = await fetch('/api/river/cleanup', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ site_id: siteId }) });
+  if (r.ok) {
+    // reload
+    loadSites();
+  }
+}
+
+async function refreshAlerts() {
+  const r = await fetch('/api/river/alerts');
+  if (!r.ok) return;
+  const d = await r.json();
+  if (!d.ok) return;
+  const ul = document.getElementById('alerts');
+  ul.innerHTML = '';
+  d.alerts.forEach(a => {
+    const li = document.createElement('li');
+    const level = a.level.toUpperCase();
+    const color = a.level === 'high' ? 'red' : (a.level === 'medium' ? 'orange' : 'green');
+    li.innerHTML = `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${color};margin-right:6px"></span>${a.site_name} (${level}) - ${a.district}, ${a.state}`;
+    ul.appendChild(li);
+  });
+}
+
+window.addEventListener('load', initRiverMap);
+setInterval(refreshAlerts, 10000);
+</script>
+{% endblock %}

@@ -1,0 +1,5 @@
+body { background: #f7faf7; }
+.leaflet-container { height: 520px; border-radius: 8px; }
+.form-section { background: #fff; padding: 16px; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+.stat-card { background: #fff; padding: 16px; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+#nearest-list li { margin-bottom: 6px; }

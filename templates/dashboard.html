@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<h3 class="mb-3">Hello, {{ user.full_name or 'User' }}</h3>
+<div class="row g-3">
+  <div class="col-md-4">
+    <div class="stat-card">
+      <div class="text-muted">Total Plastic Collected</div>
+      <div class="fs-3"><span id="totalCollected">{{ user.total_collected_grams or 0 }}</span> g</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="stat-card">
+      <div class="text-muted">Monthly Total</div>
+      <div class="fs-3"><span id="monthlyTotal">{{ user.monthly_total_grams or 0 }}</span> g</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="stat-card">
+      <div class="text-muted">Reward Points</div>
+      <div class="fs-3"><span id="rewardPoints">{{ user.reward_points or 0 }}</span></div>
+    </div>
+  </div>
+  <div class="col-md-8">
+    <div class="stat-card h-100">
+      <div class="text-muted">Profile</div>
+      <div class="row mt-2">
+        <div class="col-md-6"><strong>Name:</strong> {{ user.full_name }}</div>
+        <div class="col-md-6"><strong>Email:</strong> {{ user.email }}</div>
+        <div class="col-md-6"><strong>District:</strong> {{ user.district }}</div>
+        <div class="col-md-6"><strong>Location:</strong> {{ user.location }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row mt-4">
+  <div class="col-md-4">
+    <a class="btn btn-outline-success w-100" href="{{ url_for('hometown') }}">🏡 Hometown Dashboard</a>
+  </div>
+  <div class="col-md-4">
+    <a class="btn btn-outline-success w-100" href="{{ url_for('collection') }}">🧱 Collection Plastic Dashboard</a>
+  </div>
+  <div class="col-md-4">
+    <a class="btn btn-outline-success w-100" href="{{ url_for('river') }}">🌊 River Pollution Dashboard</a>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function refreshStats() {
+  const r = await fetch('/api/user_stats');
+  if (!r.ok) return;
+  const d = await r.json();
+  document.getElementById('totalCollected').textContent = d.total_collected_grams;
+  document.getElementById('monthlyTotal').textContent = d.monthly_total_grams;
+  document.getElementById('rewardPoints').textContent = d.reward_points;
+}
+setInterval(refreshStats, 10000);
+</script>
+{% endblock %}
