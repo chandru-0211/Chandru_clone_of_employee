@@ -1,0 +1,170 @@
+{% extends 'base.html' %}
+{% block title %}Hometown Dashboard{% endblock %}
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="form-section">
+      <div class="d-flex align-items-center mb-2">
+        <input id="searchInput" class="form-control me-2" placeholder="Search places (e.g., Chennai, Cuddalore, Koyambedu)" />
+        <button class="btn btn-success" onclick="doSearch()">Search</button>
+      </div>
+      <div id="map" class="leaflet-container"></div>
+    </div>
+    <div class="form-section mt-3">
+      <h5>Nearest Garbage Trucks</h5>
+      <ul id="nearest-list" class="list-unstyled mb-0"></ul>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="form-section mb-3">
+      <h5>Plastic Upload (AI Verified)</h5>
+      <input type="file" id="plasticImage" accept="image/*" class="form-control" />
+      <button class="btn btn-success w-100 mt-2" onclick="uploadPlastic()">Upload</button>
+      <div class="mt-2" id="uploadMsg"></div>
+      <div class="text-muted small mt-2">Include a visible weight label (e.g., 500g or 1.2 kg).</div>
+    </div>
+    <div class="form-section">
+      <h5>QR Code Scan</h5>
+      <video id="qrVideo" autoplay playsinline style="width: 100%; border-radius: 8px; background: #000;"></video>
+      <button class="btn btn-outline-success w-100 mt-2" onclick="startQR()">Start Scanner</button>
+      <div id="qrMsg" class="mt-2"></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://unpkg.com/qr-scanner@1.4.2/qr-scanner.umd.min.js"></script>
+<script>
+const tnPlaces = {
+  'Chennai': {lat: 13.0827, lng: 80.2707, zoom: 11},
+  'Cuddalore': {lat: 11.7480, lng: 79.7714, zoom: 12},
+  'Koyambedu': {lat: 13.0710, lng: 80.1969, zoom: 14},
+  'Coimbatore': {lat: 11.0168, lng: 76.9558, zoom: 12},
+  'Madurai': {lat: 9.9252, lng: 78.1198, zoom: 12}
+};
+
+let map;
+let truckMarkers = [];
+let truckData = [];
+
+function initMap() {
+  map = L.map('map').setView([11.1271, 78.6569], 7); // Tamil Nadu center
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(map);
+
+  generateTrucks();
+  setInterval(moveTrucksRandomly, 3000);
+}
+
+function generateTrucks() {
+  const base = [
+    { name: 'Truck A', lat: 13.05, lng: 80.25 },
+    { name: 'Truck B', lat: 13.09, lng: 80.30 },
+    { name: 'Truck C', lat: 11.01, lng: 76.97 },
+    { name: 'Truck D', lat: 9.93,  lng: 78.12 },
+  ];
+  truckData = base.map(t => ({...t}));
+  renderTrucks();
+}
+
+function renderTrucks() {
+  truckMarkers.forEach(m => map.removeLayer(m));
+  truckMarkers = truckData.map(t => {
+    const icon = L.icon({
+      iconUrl: 'https://cdn-icons-png.flaticon.com/512/743/743922.png',
+      iconSize: [28, 28]
+    });
+    const m = L.marker([t.lat, t.lng], {icon}).addTo(map).bindPopup(t.name);
+    return m;
+  });
+  updateNearest();
+}
+
+function moveTrucksRandomly() {
+  truckData.forEach(t => {
+    t.lat += (Math.random() - 0.5) * 0.01;
+    t.lng += (Math.random() - 0.5) * 0.01;
+  });
+  renderTrucks();
+}
+
+function doSearch() {
+  const q = document.getElementById('searchInput').value.trim();
+  const p = tnPlaces[q];
+  if (p) {
+    map.setView([p.lat, p.lng], p.zoom);
+    updateNearest();
+  } else {
+    // Fuzzy match
+    const key = Object.keys(tnPlaces).find(k => k.toLowerCase() === q.toLowerCase());
+    if (key) {
+      const pp = tnPlaces[key];
+      map.setView([pp.lat, pp.lng], pp.zoom);
+      updateNearest();
+    }
+  }
+}
+
+function haversine(lat1, lon1, lat2, lon2) {
+  function toRad(v){ return v * Math.PI/180; }
+  const R = 6371; // km
+  const dLat = toRad(lat2-lat1);
+  const dLon = toRad(lon2-lon1);
+  const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLon/2)**2;
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  return R * c;
+}
+
+function updateNearest() {
+  const center = map.getCenter();
+  const list = truckData
+    .map(t => ({...t, d: haversine(center.lat, center.lng, t.lat, t.lng)}))
+    .sort((a,b) => a.d - b.d)
+    .slice(0, 4);
+  const ul = document.getElementById('nearest-list');
+  ul.innerHTML = '';
+  list.forEach(t => {
+    const li = document.createElement('li');
+    li.textContent = `${t.name} - ${t.d.toFixed(2)} km`;
+    ul.appendChild(li);
+  });
+}
+
+async function uploadPlastic() {
+  const file = document.getElementById('plasticImage').files[0];
+  if (!file) { return; }
+  const fd = new FormData();
+  fd.append('plastic_image', file);
+  const r = await fetch('/api/hometown/verify', { method: 'POST', body: fd });
+  const d = await r.json();
+  const el = document.getElementById('uploadMsg');
+  if (d.ok) {
+    el.innerHTML = `<span class='text-success'>Verified ${d.weight_grams}g. Awaiting QR confirmation.</span>`;
+  } else {
+    el.innerHTML = `<span class='text-danger'>${d.error || 'Verification failed'}</span>`;
+  }
+}
+
+let qrScanner;
+async function startQR() {
+  if (qrScanner) { return; }
+  const video = document.getElementById('qrVideo');
+  qrScanner = new QrScanner(video, result => onQR(result), {
+    highlightScanRegion: true,
+    highlightCodeOutline: true,
+  });
+  await qrScanner.start();
+}
+
+async function onQR(text) {
+  try {
+    const r = await fetch('/api/confirm_qr_scan', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ worker_code: text }) });
+    const d = await r.json();
+    document.getElementById('qrMsg').innerHTML = d.ok ? `<span class='text-success'>✅ Verified Collection Successful</span>` : `<span class='text-danger'>${d.error}</span>`;
+  } catch (_) {}
+}
+
+window.addEventListener('load', initMap);
+</script>
+{% endblock %}
